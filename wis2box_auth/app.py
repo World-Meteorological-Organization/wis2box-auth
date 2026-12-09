@@ -68,7 +68,7 @@ def status():
 def authorize():
     api_key = None
     request_uri = request.headers.get('X-Original-URI')
-    if request_uri and 'admin' in request_uri.lower():
+    if request_uri and 'oapi/admin' in request_uri.lower():
         msg = 'Access denied'
         LOGGER.debug(msg)
         return get_response(401, msg)

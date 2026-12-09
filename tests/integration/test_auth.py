@@ -26,7 +26,7 @@
 import requests
 
 URL = 'http://localhost:5000'
-TOPIC = 'admin'
+TOPIC = 'oapi/admin'
 TOPIC1 = 'oapi'
 TOPIC2 = 'ui'
 TOPIC3 = 'collections/stations'
