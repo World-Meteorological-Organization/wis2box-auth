@@ -35,6 +35,8 @@ if os.environ.get('WIS2BOX_AUTH_STORE'):
 else:
     AUTH_STORE = Path('/data/wis2box/auth.db')
 
+WHITELISTED_PROCESSES = ['station-info', 'station-msg-info']
+
 
 def is_resource_open(topic: str) -> bool:
     """
@@ -45,8 +47,12 @@ def is_resource_open(topic: str) -> bool:
     :returns: `bool` of result
     """
 
-    auth_db = BaseAuth(AUTH_STORE)
+    paths = [f'processes/{p}/execution' for p in WHITELISTED_PROCESSES]
 
+    if any(topic.endswith(f'{path}') for path in paths):
+        return True
+
+    auth_db = BaseAuth(AUTH_STORE)
     return auth_db.is_resource_open(topic)
 
 
