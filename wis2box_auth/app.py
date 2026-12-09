@@ -26,7 +26,6 @@ from typing import Tuple
 
 from wis2box_auth import (
     is_token_authorized,
-    is_resource_open,
     create_token,
     delete_token,
     extract_topic,
