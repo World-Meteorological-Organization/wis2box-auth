@@ -42,18 +42,25 @@ def test_no_auth():
 
     headers = {'X-Original-URI': f'/{TOPIC}', 'Authorization': 'Bearer'}
     r = requests.get(URL + '/authorize', headers=headers)
-    assert r.status_code == 200
+    assert r.status_code == 401
 
     headers = {'X-Original-URI': f'/{TOPIC}?token={TOKEN}'}
     r = requests.get(URL + '/authorize', headers=headers)
-    assert r.status_code == 200
+    assert r.status_code == 401
 
     headers = {
         'X-Original-URI': f'/{TOPIC}',
         'Authorization': f'Bearer {TOKEN}',
     }
     r = requests.get(URL + '/authorize', headers=headers)
-    assert r.status_code == 200
+    assert r.status_code == 401
+
+    headers = {
+        'X-Original-URI': f'/{TOPIC}/{TOPIC4}',
+        'X-Api-Http-Method': 'GET'
+    }
+    r = requests.get(URL + '/authorize', headers=headers)
+    assert r.status_code == 401
 
     headers = {
         'X-Original-URI': f'/oapi/collections/stations/items?token={TOKEN}',
@@ -130,7 +137,7 @@ def test_header_auth():
         'Authorization': f'Bearer {TOKEN}',
     }
     r = requests.get(URL + '/authorize', headers=headers)
-    assert r.status_code == 200
+    assert r.status_code == 401
 
     headers['X-Original-URI'] = f'/{TOPIC1}'
     r = requests.get(URL + '/authorize', headers=headers)
@@ -179,7 +186,7 @@ def test_token_auth():
 
     headers = {'X-Original-URI': f'/{TOPIC}?token={TOKEN}'}
     r = requests.get(URL + '/authorize', headers=headers)
-    assert r.status_code == 200
+    assert r.status_code == 401
 
     headers = {'X-Original-URI': f'/{TOPIC1}?token={TOKEN1}'}
     r = requests.get(URL + '/authorize', headers=headers)
