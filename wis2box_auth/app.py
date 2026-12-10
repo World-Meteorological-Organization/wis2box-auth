@@ -77,6 +77,7 @@ def authorize():
     http_method = request.headers.get('X-Api-Http-Method', '').upper()
 
 
+
     request_ = request.from_values(request_uri)
 
     # Allow all GET requests without authentication
