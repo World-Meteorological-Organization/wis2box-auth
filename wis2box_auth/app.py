@@ -25,7 +25,9 @@ import os
 from typing import Tuple
 
 from wis2box_auth import (
+    is_restricted_dataset,
     is_token_authorized,
+    is_whitelisted_process,
     create_token,
     delete_token,
     extract_topic,
@@ -69,36 +71,46 @@ def authorize():
     api_key = None
 
     request_uri = request.headers.get('X-Original-URI')
+    http_method = request.headers.get('X-Api-Http-Method', '').upper()
+
     if request_uri and 'oapi/admin' in request_uri.lower():
         msg = 'Access denied'
         LOGGER.debug(msg)
         return get_response(401, msg)
 
-    http_method = request.headers.get('X-Api-Http-Method', '').upper()
+    LOGGER.debug('Extracting API token')
+    auth_header = request.headers.get('Authorization')
+    request_ = request.from_values(request_uri) if request_uri else None
 
-
-
-    request_ = request.from_values(request_uri)
-
-    # Allow all GET requests without authentication
-    if http_method == 'GET':
-        msg = 'GET request: resource is open'
+    if request_ and is_whitelisted_process(request_.path):
+        msg = f'Access granted for whitelisted process {request_.path}'
         LOGGER.debug(msg)
         return get_response(200, msg)
 
-    # All non-GET requests require authentication
+    if request_ and request_.args.get('token'):
+        api_key = request_.args.get('token')
+    elif auth_header is not None and 'Bearer' in auth_header:
+        api_key = auth_header.split()[-1].strip()
+
+    # allowed GET requests for non-restricted datasets
+    if http_method == 'GET' and not is_restricted_dataset(request_uri):
+        msg = 'GET request: access granted'
+        LOGGER.debug(msg)
+        return get_response(200, msg)
+
     LOGGER.debug('Extracting topic from request URI')
     resource = extract_topic(request_uri)
 
     LOGGER.debug('Extracting API token')
     auth_header = request.headers.get('Authorization')
-
     if request_.args.get('token'):
         api_key = request_.args.get('token')
     elif auth_header is not None and 'Bearer' in auth_header:
         api_key = auth_header.split()[-1].strip()
 
-    # Require API key for all non-GET requests
+    LOGGER.debug(f'Request for restricted resource: {resource}')
+    # if yes, check that api key exists
+    # if no, return 401
     if api_key is None:
         msg = 'Missing API key'
         LOGGER.debug(msg)

@@ -38,6 +38,19 @@ else:
 WHITELISTED_PROCESSES = ['station-info', 'station-msg-info']
 
 
+def is_whitelisted_process(topic: str) -> bool:
+    """
+    Checks if topic corresponds to a whitelisted process
+
+    :param topic: `str` topic hierarchy
+
+    :returns: `bool` of result
+    """
+
+    paths = [f'processes/{p}/execution' for p in WHITELISTED_PROCESSES]
+    return any(topic.endswith(f'{path}') for path in paths)
+
+
 def is_resource_open(topic: str) -> bool:
     """
     Checks if topic has access control configured
@@ -46,11 +59,6 @@ def is_resource_open(topic: str) -> bool:
 
     :returns: `bool` of result
     """
-
-    paths = [f'processes/{p}/execution' for p in WHITELISTED_PROCESSES]
-
-    if any(topic.endswith(f'{path}') for path in paths):
-        return True
 
     auth_db = BaseAuth(AUTH_STORE)
     return auth_db.is_resource_open(topic)
@@ -118,6 +126,31 @@ def topics() -> list[str]:
     return list(auth_db.topics())
 
 
+def decode_uri(resource: str) -> str:
+    """Decode a URI until no further percent-encoded values remain."""
+
+    while '%' in resource:
+        LOGGER.debug(f'Quoted value: {resource}')
+        decoded = unquote(resource)
+        if decoded == resource:
+            return decoded
+        resource = decoded
+
+    return resource
+
+
+def is_restricted_dataset(resource: str) -> bool:
+    """Check resource refers to a restricted dataset."""
+
+    resource = decode_uri(resource)
+    # check urn:wmo:md is contained in string
+    if 'urn:wmo:md' not in resource:
+        return False
+
+    auth_db = BaseAuth(AUTH_STORE)
+    return not auth_db.is_resource_open(resource)
+
+
 def extract_topic(topic: str = None) -> bool:
     """
     Extrack token to from auth database
@@ -131,19 +164,9 @@ def extract_topic(topic: str = None) -> bool:
 
     LOGGER.debug(f'Topic {topic}')
 
-    # unquote URL encoded input
-
-    decoded_topic = unquote(topic)
-
-    while '%' in decoded_topic:
-        LOGGER.debug(f'Quoted value: {decoded_topic}')
-        next_decoded = unquote(decoded_topic)
-        if next_decoded == decoded_topic:
-            break
-        decoded_topic = next_decoded
-
-    topic = decoded_topic
+    decoded_topic = decode_uri(topic)
     LOGGER.debug(f'Incoming topic {topic} decoded to {decoded_topic}')
+    topic = decoded_topic
 
     if any([x in topic for x in ['processes', 'execution']]):
         LOGGER.debug('topic is an API process execution')
