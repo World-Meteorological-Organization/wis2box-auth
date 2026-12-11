@@ -61,6 +61,12 @@ def test_create_token():
     delete_token(TOPIC1)
 
 
+def test_process_execution_is_resource_open():
+    '''Test that whitelisted process execution paths are open'''
+    assert is_resource_open('/oapi/processes/station-info/execution')
+    assert is_resource_open('processes/station-msg-info/execution')
+
+
 def test_delete_token():
     '''Test deleting token authentication'''
 

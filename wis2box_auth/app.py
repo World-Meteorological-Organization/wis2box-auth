@@ -25,8 +25,9 @@ import os
 from typing import Tuple
 
 from wis2box_auth import (
+    is_restricted_dataset,
     is_token_authorized,
-    is_resource_open,
+    is_whitelisted_process,
     create_token,
     delete_token,
     extract_topic,
@@ -66,25 +67,34 @@ def status():
 
 @app.route('/authorize')
 def authorize():
+
     api_key = None
+
     request_uri = request.headers.get('X-Original-URI')
+    http_method = request.headers.get('X-Api-Http-Method', '').upper()
+
     if request_uri and 'oapi/admin' in request_uri.lower():
         msg = 'Access denied'
         LOGGER.debug(msg)
         return get_response(401, msg)
 
-    request_ = request.from_values(request_uri)
+    LOGGER.debug('Extracting API token')
+    auth_header = request.headers.get('Authorization')
+    request_ = request.from_values(request_uri) if request_uri else None
 
-    metadata_collections = [
-        'data/metadata',
-        'discovery-metadata',
-        'stations'
-    ]
+    if request_ and is_whitelisted_process(request_.path):
+        msg = f'Access granted for whitelisted process {request_.path}'
+        LOGGER.debug(msg)
+        return get_response(200, msg)
 
-    if (request.headers.get('X-Api-Http-Method', 'GET') == 'GET' and
-            any([x in request_uri for x in metadata_collections])):
-        LOGGER.debug('API metadata request')
-        msg = 'Resource is open'
+    if request_ and request_.args.get('token'):
+        api_key = request_.args.get('token')
+    elif auth_header is not None and 'Bearer' in auth_header:
+        api_key = auth_header.split()[-1].strip()
+
+    # allowed GET requests for non-restricted datasets
+    if http_method == 'GET' and not is_restricted_dataset(request_uri):
+        msg = 'GET request: access granted'
         LOGGER.debug(msg)
         return get_response(200, msg)
 
@@ -98,13 +108,6 @@ def authorize():
     elif auth_header is not None and 'Bearer' in auth_header:
         api_key = auth_header.split()[-1].strip()
 
-    # check if resource passed exists in auth list
-    # if no, it's open, return
-    if resource is None or is_resource_open(resource):
-        msg = 'Resource is open'
-        LOGGER.debug(msg)
-        return get_response(200, msg)
-
     LOGGER.debug(f'Request for restricted resource: {resource}')
     # if yes, check that api key exists
     # if no, return 401
@@ -113,15 +116,15 @@ def authorize():
         LOGGER.debug(msg)
         return get_response(401, msg)
 
-    # check that API key can access the resource
-    if is_token_authorized(resource, api_key):
+    # Check that the API key is authorized for the resource
+    if resource is not None and is_token_authorized(resource, api_key):
         msg = f'Access granted for {resource}'
         LOGGER.debug(msg)
         return get_response(200, msg)
-    else:
-        msg = f'Access denied for {resource}'
-        LOGGER.debug(msg)
-        return get_response(401, msg)
+
+    msg = f'Access denied for {resource}'
+    LOGGER.debug(msg)
+    return get_response(401, msg)
 
 
 @app.route('/add_token', methods=['POST'])

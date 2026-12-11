@@ -23,181 +23,94 @@
 # integration tests assume that the workflow in
 # .github/workflows/tests-docker.yml has been executed
 
+import pytest
 import requests
 
 URL = 'http://localhost:5000'
-TOPIC = 'oapi/admin'
-TOPIC1 = 'oapi'
-TOPIC2 = 'ui'
-TOPIC3 = 'collections/stations'
-TOPIC4 = 'data/metadata/urn:wmo:md:cd-brazza_met_centre:surface-weather-observations.json'  # noqa
+ADMIN_URL = '/oapi/admin'
+ALLOWED_PROCESS = '/oapi/processes/station-info/execution'
+DISABLED_PROCESS = '/oapi/processes/wis2box-bufr2bufr/execution'
+STATIONS = '/oapi/collections/stations'
+DATASET = 'urn:wmo:md:cd-brazza_met_centre:surface-weather-observations'  # noqa
 TOKEN = 'test_token'
-TOKEN1 = 'token_1'
-TOKEN2 = '2_test_token'
-TOKEN3 = '3_test_token'
+OTHER_TOKEN = 'other_token'
 
 
-def test_no_auth():
-    '''Test wis2box without authentication'''
-
-    headers = {'X-Original-URI': f'/{TOPIC}', 'Authorization': 'Bearer'}
-    r = requests.get(URL + '/authorize', headers=headers)
-    assert r.status_code == 401
-
-    headers = {'X-Original-URI': f'/{TOPIC}?token={TOKEN}'}
-    r = requests.get(URL + '/authorize', headers=headers)
-    assert r.status_code == 401
-
-    headers = {
-        'X-Original-URI': f'/{TOPIC}',
-        'Authorization': f'Bearer {TOKEN}',
-    }
-    r = requests.get(URL + '/authorize', headers=headers)
-    assert r.status_code == 401
-
-    headers = {
-        'X-Original-URI': f'/{TOPIC}/{TOPIC4}',
-        'X-Api-Http-Method': 'GET'
-    }
-    r = requests.get(URL + '/authorize', headers=headers)
-    assert r.status_code == 401
-
-    headers = {
-        'X-Original-URI': f'/oapi/collections/stations/items?token={TOKEN}',
-        'X-Api-Http-Method': 'GET'
-    }
-    r = requests.get(URL + '/authorize', headers=headers)
-    assert r.status_code == 200
-
-    headers = {
-        'X-Original-URI': f'/{TOPIC4}',
-        'X-Api-Http-Method': 'GET'
-    }
-    r = requests.get(URL + '/authorize', headers=headers)
-    assert r.status_code == 200
+@pytest.fixture(autouse=True)
+def clean_tokens():
+    topics = (ALLOWED_PROCESS, DISABLED_PROCESS, STATIONS, DATASET)
+    for topic in topics:
+        response = requests.post(URL + '/remove_token', data={'topic': topic})
+        assert response.status_code == 200
+    yield
+    for topic in topics:
+        response = requests.post(URL + '/remove_token', data={'topic': topic})
+        assert response.status_code == 200
 
 
-def test_add_auth():
-    '''Test adding wis2box authentication'''
-
-    data = {'topic': TOPIC, 'token': TOKEN}
-    r = requests.post(URL + '/add_token', data=data)
-    assert r.status_code == 200
-
-    data = {'topic': TOPIC1, 'token': TOKEN1}
-    r = requests.post(URL + '/add_token', data=data)
-    assert r.status_code == 200
-
-    data = {'topic': TOPIC1, 'token': TOKEN2}
-    r = requests.post(URL + '/add_token', data=data)
-    assert r.status_code == 200
-
-    data = {'topic': TOPIC3, 'token': TOKEN3}
-    r = requests.post(URL + '/add_token', data=data)
-    assert r.status_code == 200
+def add_token(topic, token=TOKEN):
+    response = requests.post(URL + '/add_token',
+                             data={'topic': topic, 'token': token})
+    assert response.status_code == 200
 
 
-def test_header_auth():
-    '''Test wis2box header authentication'''
-
-    headers = {
-        'X-Original-URI': f'/{TOPIC}',
-        'Authorization': 'Bearer',
-    }
-    r = requests.get(URL + '/authorize', headers=headers)
-    assert r.status_code == 401
-
-    headers['X-Original-URI'] = f'/{TOPIC1}'
-    r = requests.get(URL + '/authorize', headers=headers)
-    assert r.status_code == 401
-
-    headers['X-Original-URI'] = f'/{TOPIC2}'
-    r = requests.get(URL + '/authorize', headers=headers)
-    assert r.status_code == 200
-
-    data = {'topic': TOPIC3, 'token': TOKEN3}
-    r = requests.post(URL + '/add_token', data=data)
-    assert r.status_code == 200
-
-    headers = {
-            'X-Original-URI': f'/{TOPIC3}',
-            'Authorization': f'Bearer {TOKEN1}',
-            'X-Api-Http-Method': 'POST'
-    }
-    r = requests.get(URL + '/authorize', headers=headers)
-    assert r.status_code == 401
-
-    TOPIC3_ALT = TOPIC3.replace('collections', '%63ollections')
-    headers['X-Original-URI'] = f'/{TOPIC3_ALT}'
-    r = requests.get(URL + '/authorize', headers=headers)
-    assert r.status_code == 401
-
-    headers = {
-        'X-Original-URI': f'/{TOPIC}',
-        'Authorization': f'Bearer {TOKEN}',
-    }
-    r = requests.get(URL + '/authorize', headers=headers)
-    assert r.status_code == 401
-
-    headers['X-Original-URI'] = f'/{TOPIC1}'
-    r = requests.get(URL + '/authorize', headers=headers)
-    assert r.status_code == 401
-
-    headers['X-Original-URI'] = f'/{TOPIC2}'
-    r = requests.get(URL + '/authorize', headers=headers)
-    assert r.status_code == 200
-
-    headers = {
-        'X-Original-URI': f'/{TOPIC3}',
-    }
-    r = requests.get(URL + '/authorize', headers=headers)
-    assert r.status_code == 200
-
-    headers = {
-        'X-Original-URI': f'/{TOPIC3}',
-        'Authorization': f'Bearer {TOKEN3}',
-        'X-Api-Http-Method': 'POST'
-    }
-    r = requests.get(URL + '/authorize', headers=headers)
-    assert r.status_code == 200
-
-    headers = {
-        'X-Original-URI': f'/{TOPIC3}',
-        'Authorization': f'Bearer {TOKEN1}',
-        'X-Api-Http-Method': 'POST'
-    }
-    r = requests.get(URL + '/authorize', headers=headers)
-    assert r.status_code == 401
+def authorize(topic, method, token=None):
+    headers = {'X-Original-URI': topic, 'X-Api-Http-Method': method}
+    if token is not None:
+        headers['Authorization'] = f'Bearer {token}'
+    return requests.get(URL + '/authorize', headers=headers).status_code
 
 
-def test_token_auth():
-    '''Test wis2box token authentication'''
-
-    headers = {
-        'X-Original-URI': f'/{TOPIC}',
-        'Authorization': 'Bearer',
-    }
-    r = requests.get(URL + '/authorize?token=', headers=headers)
-    assert r.status_code == 401
-
-    headers['X-Original-URI'] = f'/{TOPIC2}'
-    r = requests.get(URL + '/authorize', headers=headers)
-    assert r.status_code == 200
-
-    headers = {'X-Original-URI': f'/{TOPIC}?token={TOKEN}'}
-    r = requests.get(URL + '/authorize', headers=headers)
-    assert r.status_code == 401
-
-    headers = {'X-Original-URI': f'/{TOPIC1}?token={TOKEN1}'}
-    r = requests.get(URL + '/authorize', headers=headers)
-    assert r.status_code == 200
+def test_admin_is_denied():
+    assert authorize(ADMIN_URL, 'GET') == 401
+    assert authorize(ADMIN_URL, 'POST', TOKEN) == 401
 
 
-def test_remove_tokens():
-    data = {'topic': TOPIC}
-    r = requests.post(URL + '/remove_token', data=data)
-    assert r.status_code == 200
+def test_allowed_process_post_without_token():
+    assert authorize(ALLOWED_PROCESS, 'POST') == 200
 
-    data = {'topic': TOPIC1}
-    r = requests.post(URL + '/remove_token', data=data)
-    assert r.status_code == 200
+
+def test_disabled_process_post_requires_valid_token():
+    add_token(DISABLED_PROCESS)
+    assert authorize(DISABLED_PROCESS, 'POST') == 401
+    assert authorize(DISABLED_PROCESS, 'POST', OTHER_TOKEN) == 401
+    assert authorize(DISABLED_PROCESS, 'POST', TOKEN) == 200
+
+
+def test_stations_get_without_token():
+    add_token(STATIONS)
+    assert authorize(STATIONS, 'GET') == 200
+
+
+@pytest.mark.parametrize('method', ['POST', 'PUT'])
+def test_stations_write_requires_valid_token(method):
+    add_token(STATIONS)
+    assert authorize(STATIONS, method) == 401
+    assert authorize(STATIONS, method, OTHER_TOKEN) == 401
+    assert authorize(STATIONS, method, TOKEN) == 200
+
+
+def test_dataset_get_without_token_when_open():
+    assert authorize(DATASET, 'GET') == 200
+
+
+@pytest.mark.parametrize(('token', 'status'), [
+    (None, 401), (OTHER_TOKEN, 401), (TOKEN, 200),
+])
+def test_dataset_get_requires_valid_token_when_protected(token, status):
+    add_token(DATASET)
+    assert authorize(DATASET, 'GET', token) == status
+
+
+def test_query_token_authentication():
+    add_token(DISABLED_PROCESS)
+    assert authorize(f'{DISABLED_PROCESS}?token={TOKEN}', 'POST') == 200
+    assert authorize(f'{DISABLED_PROCESS}?token={OTHER_TOKEN}', 'POST') == 401
+
+
+def test_remove_token_revokes_access():
+    add_token(STATIONS)
+    assert authorize(STATIONS, 'POST', TOKEN) == 200
+    response = requests.post(URL + '/remove_token', data={'topic': STATIONS})
+    assert response.status_code == 200
+    assert authorize(STATIONS, 'POST', TOKEN) == 401
